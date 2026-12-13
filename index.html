@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kinetik Enerji Çekirdeği — Overdrive</title>
+</head>
+<body>
+  <div class="hud">
+    <div class="hud-top">
+      <div class="status-box">
+        <div class="status-title">Kinetik Enerji Çekirdeği</div>
+        <div class="status-meta">
+          <span class="status-dot"></span>
+          <span id="hud-state">STABİL</span>
+          <span>•</span>
+          <span id="hud-theme">Buz Mavisi</span>
+        </div>
+        <div class="charge-track">
+          <div class="charge-fill" id="charge-fill"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="hud-bottom">
+      <div class="control-bar">
+        <button class="hud-btn active" data-cam="genel">Genel</button>
+        <button class="hud-btn" data-cam="yakin">Yakın</button>
+        <button class="hud-btn" data-cam="tepe">Tepe</button>
+        <button class="hud-btn" data-cam="alt">Alt</button>
+        <div class="divider"></div>
+        <button class="theme-dot active" data-theme="Buz Mavisi" style="background:#4ea8de" title="Buz Mavisi (1)"></button>
+        <button class="theme-dot" data-theme="Altın Kehribar" style="background:#ffb703" title="Altın Kehribar (2)"></button>
+        <button class="theme-dot" data-theme="Kızıl Alarm" style="background:#ef233c" title="Kızıl Alarm (3)"></button>
+        <button class="theme-dot" data-theme="Zümrüt Plazma" style="background:#06d6a0" title="Zümrüt Plazma (4)"></button>
+      </div>
+
+      <div class="control-bar">
+        <button class="hud-btn" id="btn-overdrive" title="Basılı tutarak şarj et">⚡ Overdrive <span class="kbd">E</span></button>
+        <button class="hud-btn" id="btn-expand">Çekirdek <span class="kbd">Space</span></button>
+        <button class="hud-btn" id="btn-audio">Ses: Kapalı <span class="kbd">M</span></button>
+        <button class="hud-btn" id="btn-showcase">Vitrin <span class="kbd">C</span></button>
+        <button class="hud-btn" id="btn-gui">Ayarlar <span class="kbd">H</span></button>
+        <button class="hud-btn" id="btn-reset">Sıfırla <span class="kbd">R</span></button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
