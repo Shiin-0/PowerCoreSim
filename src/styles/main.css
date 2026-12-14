@@ -149,6 +149,33 @@ body {
 .lil-gui.root { top: 20px !important; right: 24px !important; z-index: 20 !important; }
 .lil-gui.hidden { display: none !important; }
 
+.music-popover {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  right: 0;
+  background: var(--bg-panel);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  border-top: 2px solid var(--accent);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 240px;
+  pointer-events: auto;
+}
+.music-popover.hidden { display: none; }
+.music-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  color: var(--text);
+}
+.music-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
 @media (max-width: 640px) {
   .hud { padding: 12px; }
   .kbd { display: none; }

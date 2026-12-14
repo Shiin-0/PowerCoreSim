@@ -79,30 +79,52 @@ export class EnergyCore {
           const dir = new THREE.Vector3(sx, sy, sz);
           piece.position.copy(dir).multiplyScalar(0.25);
           this.assembly.add(piece);
-          this.shellPieces.push({ mesh: piece, dir });
+          this.shellPieces.push({
+            mesh: piece,
+            dir,
+            openState: false,
+            currentExpand: 0,
+            hoverAmount: 0
+          });
           this.interactiveTargets.push(piece);
         }
       }
     }
 
-    // Elektrik Arkları
-    this.arcSegments = 6;
-    this.arcPositions = new Float32Array(this.shellPieces.length * this.arcSegments * 2 * 3);
-    const arcGeo = new THREE.BufferGeometry();
-    this.arcPosAttr = new THREE.BufferAttribute(this.arcPositions, 3);
-    this.arcPosAttr.setUsage(THREE.DynamicDrawUsage);
-    arcGeo.setAttribute('position', this.arcPosAttr);
-
-    this.arcMat = new THREE.LineBasicMaterial({
-      color: initialTheme.primary,
-      transparent: true,
-      opacity: 0.85,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
+    // İç Mekanik Piston Kolları (InstancedMesh)
+    const pistonGeo = new THREE.CylinderGeometry(0.022, 0.028, 1, 8);
+    pistonGeo.rotateX(Math.PI / 2);
+    this.pistonMat = new THREE.MeshStandardMaterial({
+      color: 0x4b5563,
+      metalness: 0.9,
+      roughness: 0.25
     });
-    this.arcsMesh = new THREE.LineSegments(arcGeo, this.arcMat);
+    this.pistonsMesh = new THREE.InstancedMesh(pistonGeo, this.pistonMat, 8);
+    this.assembly.add(this.pistonsMesh);
+    this.pistonDummy = new THREE.Object3D();
+
+    // Hacimli Enerji Arkları
+    const arcGeo = new THREE.PlaneGeometry(0.055, 1, 1, 12);
+    arcGeo.translate(0, 0.5, 0);
+    arcGeo.rotateX(Math.PI / 2);
+    this.volumetricArcMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uColor: { value: new THREE.Color(initialTheme.primary) },
+        uPower: { value: 0.5 }
+      },
+      vertexShader: SHADERS.volumetricArc.vertex,
+      fragmentShader: SHADERS.volumetricArc.fragment,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending
+    });
+    this.arcsMesh = new THREE.InstancedMesh(arcGeo, this.volumetricArcMat, 8);
     this.arcsMesh.visible = false;
     this.assembly.add(this.arcsMesh);
+    this.arcDummy = new THREE.Object3D();
+    this.enableVolumetricArcs = true;
 
     // Jiroskop Halkaları
     this.gyroRingMat = new THREE.MeshStandardMaterial({
@@ -149,37 +171,20 @@ export class EnergyCore {
     this.sparkDummy = new THREE.Object3D();
   }
 
-  updateArcs(jitterScale) {
-    let ptr = 0;
-    for (let i = 0; i < this.shellPieces.length; i++) {
-      const target = this.shellPieces[i].mesh.position;
-      let px = 0, py = 0, pz = 0;
+  togglePiece(mesh) {
+    const piece = this.shellPieces.find((p) => p.mesh === mesh);
+    if (piece) piece.openState = !piece.openState;
+  }
 
-      for (let s = 1; s <= this.arcSegments; s++) {
-        const t = s / this.arcSegments;
-        let nx = target.x * t;
-        let ny = target.y * t;
-        let nz = target.z * t;
-
-        if (s < this.arcSegments) {
-          const j = jitterScale * Math.sin(t * Math.PI);
-          nx += (Math.random() - 0.5) * j;
-          ny += (Math.random() - 0.5) * j;
-          nz += (Math.random() - 0.5) * j;
-        }
-
-        this.arcPositions[ptr++] = px; this.arcPositions[ptr++] = py; this.arcPositions[ptr++] = pz;
-        this.arcPositions[ptr++] = nx; this.arcPositions[ptr++] = ny; this.arcPositions[ptr++] = nz;
-        px = nx; py = ny; pz = nz;
-      }
-    }
-    this.arcPosAttr.needsUpdate = true;
+  resetPieces() {
+    for (const p of this.shellPieces) p.openState = false;
   }
 
   update(delta, elapsed, state) {
     const {
       targetPrimary, targetEmissive, isExpanded, isRotating, rotationSpeed,
-      isCharging, chargeLevel, overdriveTime, odRatio, targetTiltX, targetTiltY
+      isCharging, chargeLevel, overdriveTime, odRatio, targetTiltX, targetTiltY,
+      hoveredMesh = null, audioBass = 0, audioMid = 0, audioTreble = 0
     } = state;
 
     const colorAlpha = 1 - Math.exp(-6 * delta);
@@ -188,43 +193,70 @@ export class EnergyCore {
     this.coreCageMat.color.lerp(targetPrimary, colorAlpha);
     this.shellMaterial.emissive.lerp(targetPrimary, colorAlpha);
     this.gyroRingMat.emissive.lerp(targetEmissive, colorAlpha);
-    this.arcMat.color.copy(this.plasmaMat.uniforms.uColor.value).lerp(this.whiteColor, odRatio * 0.65);
-    this.sparkMat.color.copy(this.arcMat.color);
+    this.volumetricArcMat.uniforms.uColor.value.copy(this.plasmaMat.uniforms.uColor.value).lerp(this.whiteColor, odRatio * 0.65);
+    this.sparkMat.color.copy(this.volumetricArcMat.uniforms.uColor.value);
 
-    const targetExpand = overdriveTime > 0 ? 1.15 : (isExpanded ? 1.0 : chargeLevel * 0.25);
-    this.expandFactor += (targetExpand - this.expandFactor) * (1 - Math.exp(-7 * delta));
+    const globalExpand = overdriveTime > 0 ? 1.15 : (isExpanded ? 1.0 : chargeLevel * 0.25 + audioBass * 0.35);
+    this.expandFactor += (globalExpand - this.expandFactor) * (1 - Math.exp(-7 * delta));
 
-    const shellDist = 0.25 + this.expandFactor * 0.23;
     const shakeAmt = isCharging ? chargeLevel * 0.022 : (odRatio > 0 ? 0.012 : 0);
+    const lerpRate = 1 - Math.exp(-8 * delta);
 
+    let maxPieceExpand = this.expandFactor;
     for (let i = 0; i < this.shellPieces.length; i++) {
       const piece = this.shellPieces[i];
+      const targetPieceExpand = Math.max(globalExpand, piece.openState ? 1.0 : 0);
+      piece.currentExpand += (targetPieceExpand - piece.currentExpand) * lerpRate;
+      if (piece.currentExpand > maxPieceExpand) maxPieceExpand = piece.currentExpand;
+
+      const isHovered = piece.mesh === hoveredMesh ? 1 : 0;
+      piece.hoverAmount += (isHovered - piece.hoverAmount) * lerpRate;
+
+      const shellDist = 0.25 + piece.currentExpand * 0.23 + piece.hoverAmount * 0.07;
       piece.mesh.position.copy(piece.dir).multiplyScalar(shellDist);
       if (shakeAmt > 0) {
         piece.mesh.position.x += (Math.random() - 0.5) * shakeAmt;
         piece.mesh.position.y += (Math.random() - 0.5) * shakeAmt;
         piece.mesh.position.z += (Math.random() - 0.5) * shakeAmt;
       }
-    }
 
-    const arcActive = this.expandFactor > 0.12 || isCharging || overdriveTime > 0;
+      // Swivel rotation on expand & magnetic hover
+      const swivel = piece.currentExpand * 0.38 + piece.hoverAmount * 0.14;
+      piece.mesh.rotation.set(piece.dir.y * swivel, piece.dir.x * swivel, piece.dir.z * swivel * 0.5);
+
+      // Update inner piston
+      const len = piece.mesh.position.length();
+      this.pistonDummy.position.set(0, 0, 0);
+      this.pistonDummy.lookAt(piece.mesh.position);
+      this.pistonDummy.position.copy(piece.mesh.position).multiplyScalar(0.5);
+      this.pistonDummy.scale.set(1, 1, Math.max(0.05, len));
+      this.pistonDummy.updateMatrix();
+      this.pistonsMesh.setMatrixAt(i, this.pistonDummy.matrix);
+    }
+    this.pistonsMesh.instanceMatrix.needsUpdate = true;
+
+    const arcActive = this.enableVolumetricArcs && (maxPieceExpand > 0.12 || isCharging || overdriveTime > 0 || audioTreble > 0.35);
     this.arcsMesh.visible = arcActive;
     if (arcActive) {
-      this.arcTimer += delta;
-      const interval = overdriveTime > 0 ? 0.025 : 0.045;
-      if (this.arcTimer >= interval) {
-        this.arcTimer = 0;
-        this.updateArcs(0.06 + (overdriveTime > 0 ? 0.07 : chargeLevel * 0.05));
+      this.volumetricArcMat.uniforms.uTime.value = elapsed;
+      this.volumetricArcMat.uniforms.uPower.value = Math.min(1.5, maxPieceExpand * 0.6 + odRatio + audioTreble * 0.8);
+      for (let i = 0; i < this.shellPieces.length; i++) {
+        const targetPos = this.shellPieces[i].mesh.position;
+        this.arcDummy.position.set(0, 0, 0);
+        this.arcDummy.lookAt(targetPos);
+        this.arcDummy.scale.set(1, 1, targetPos.length());
+        this.arcDummy.updateMatrix();
+        this.arcsMesh.setMatrixAt(i, this.arcDummy.matrix);
       }
-      this.arcMat.opacity = Math.min(1, 0.35 + this.expandFactor * 0.45 + odRatio * 0.35);
+      this.arcsMesh.instanceMatrix.needsUpdate = true;
     }
 
-    const energyLevel = Math.max(this.expandFactor, chargeLevel, odRatio * 1.4);
-    this.plasmaMat.uniforms.uTime.value = elapsed * (1 + odRatio * 0.8);
+    const energyLevel = Math.max(maxPieceExpand, chargeLevel, odRatio * 1.4, audioBass * 0.9 + audioMid * 0.5);
+    this.plasmaMat.uniforms.uTime.value = elapsed * (1 + odRatio * 0.8 + audioMid * 0.6);
     this.plasmaMat.uniforms.uExpand.value = energyLevel;
-    this.outerPlasmaMat.uniforms.uTime.value = elapsed * (1 + odRatio * 1.2);
+    this.outerPlasmaMat.uniforms.uTime.value = elapsed * (1 + odRatio * 1.2 + audioTreble * 0.8);
     this.outerPlasmaMat.uniforms.uExpand.value = energyLevel;
-    this.shellMaterial.emissiveIntensity = 0.15 + chargeLevel * 0.9 + odRatio * 1.6;
+    this.shellMaterial.emissiveIntensity = 0.15 + chargeLevel * 0.9 + odRatio * 1.6 + audioBass * 0.85;
 
     const sparksActive = isCharging || overdriveTime > 0;
     this.sparksMesh.visible = sparksActive;
@@ -284,6 +316,7 @@ export class EnergyCore {
     this.coreCageMesh.geometry.dispose();
     this.shellPieces[0]?.mesh.geometry.dispose();
     this.arcsMesh.geometry.dispose();
+    this.pistonsMesh.geometry.dispose();
     this.sparksMesh.geometry.dispose();
     this.gyro1.geometry.dispose();
     this.gyro2.geometry.dispose();
@@ -297,7 +330,8 @@ export class EnergyCore {
     this.shellMaterial.roughnessMap?.dispose();
     this.shellMaterial.emissiveMap?.dispose();
     this.shellMaterial.dispose();
-    this.arcMat.dispose();
+    this.pistonMat.dispose();
+    this.volumetricArcMat.dispose();
     this.sparkMat.dispose();
     this.gyroRingMat.dispose();
   }

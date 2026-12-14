@@ -186,15 +186,16 @@ export const SHADERS = {
       uniform float uTime;
       uniform float uCharge;
       uniform float uOverdrive;
+      uniform float uAudioBass;
       uniform float uCoreY;
       uniform float uPixelRatio;
 
       varying float vAlpha;
 
       void main() {
-        float angle = aAngle + uTime * aSpeed * (1.0 + uCharge * 2.5 + uOverdrive * 4.0);
+        float angle = aAngle + uTime * aSpeed * (1.0 + uCharge * 2.5 + uOverdrive * 4.0 + uAudioBass * 1.8);
         float pull = 1.0 - uCharge * 0.58;
-        float burst = 1.0 + uOverdrive * 0.75 * sin(uTime * 3.0 + aAngle);
+        float burst = 1.0 + uOverdrive * 0.75 * sin(uTime * 3.0 + aAngle) + uAudioBass * 0.28;
         float r = aRadius * pull * burst;
 
         float y = mix(aHeight, uCoreY, uCharge * 0.55) + sin(uTime * 1.2 + aAngle * 2.0) * 0.12;
@@ -202,8 +203,8 @@ export const SHADERS = {
 
         vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
         gl_Position = projectionMatrix * mvPosition;
-        gl_PointSize = aSize * uPixelRatio * (1.0 + uOverdrive * 0.6) * (18.0 / max(-mvPosition.z, 1.0));
-        vAlpha = 0.28 + uCharge * 0.35 + uOverdrive * 0.45;
+        gl_PointSize = aSize * uPixelRatio * (1.0 + uOverdrive * 0.6 + uAudioBass * 0.5) * (18.0 / max(-mvPosition.z, 1.0));
+        vAlpha = 0.28 + uCharge * 0.35 + uOverdrive * 0.45 + uAudioBass * 0.35;
       }
     `,
     fragment: /* glsl */ `
@@ -231,6 +232,7 @@ export const SHADERS = {
       uniform float uTime;
       uniform float uCharge;
       uniform vec3 uColor;
+      uniform float uSpectrum[32];
       varying vec2 vUv;
 
       void main() {
@@ -245,10 +247,48 @@ export const SHADERS = {
         float normAngle = (angle + 3.14159265) / 6.2831853;
         float chargeArc = step(normAngle, max(uCharge, 0.02)) * ring2;
 
-        float alpha = ticks + chargeArc * 0.9 + ring2 * 0.14;
+        // 32-band FFT audio spectrum ring
+        float sector = floor(normAngle * 32.0);
+        int idx = int(clamp(sector, 0.0, 31.0));
+        float specVal = uSpectrum[idx];
+        float barMask = step(0.25, fract(normAngle * 32.0)) * (1.0 - step(0.75, fract(normAngle * 32.0)));
+        float specOuter = 0.82 + specVal * 0.16;
+        float specRing = smoothstep(0.815, 0.822, dist) * (1.0 - smoothstep(specOuter, specOuter + 0.012, dist)) * barMask;
+
+        float alpha = ticks + chargeArc * 0.9 + ring2 * 0.14 + specRing * (0.4 + specVal * 0.8);
         if (alpha < 0.01) discard;
 
-        gl_FragColor = vec4(uColor * 1.4, alpha * 0.75);
+        gl_FragColor = vec4(uColor * 1.45, alpha * 0.78);
+      }
+    `
+  },
+
+  volumetricArc: {
+    vertex: /* glsl */ `
+      uniform float uTime;
+      uniform float uPower;
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        vec3 pos = position;
+        float wave = sin(uv.y * 18.0 + uTime * 28.0) * cos(uv.y * 9.0 - uTime * 19.0);
+        float envelope = sin(uv.y * 3.14159265);
+        pos.x += wave * envelope * (0.04 + uPower * 0.06);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+      }
+    `,
+    fragment: /* glsl */ `
+      uniform vec3 uColor;
+      uniform float uPower;
+      varying vec2 vUv;
+      void main() {
+        float core = 1.0 - abs(vUv.x - 0.5) * 2.0;
+        core = pow(max(core, 0.0), 2.2);
+        float ends = sin(vUv.y * 3.14159265);
+        float alpha = core * ends * (0.55 + uPower * 0.45);
+        if (alpha < 0.01) discard;
+        vec3 col = mix(uColor, vec3(1.0), core * 0.65);
+        gl_FragColor = vec4(col * (1.5 + uPower), alpha);
       }
     `
   },

@@ -135,12 +135,13 @@ export class Environment {
     this.corePointLight.position.set(0, CONFIG.baseCoreY, 0);
     scene.add(this.corePointLight);
 
-    // Holografik Zemin Halkaları
+    // Holografik Zemin Halkaları + Ses Spektrumu
     this.holoRingMat = new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },
         uCharge: { value: 0 },
-        uColor: { value: new THREE.Color(initialTheme.primary) }
+        uColor: { value: new THREE.Color(initialTheme.primary) },
+        uSpectrum: { value: new Float32Array(32) }
       },
       vertexShader: SHADERS.holoRing.vertex,
       fragmentShader: SHADERS.holoRing.fragment,
@@ -154,6 +155,43 @@ export class Environment {
     this.holoRingMesh.updateMatrix();
     this.holoRingMesh.matrixAutoUpdate = false;
     scene.add(this.holoRingMesh);
+
+    // Reaktör Odası Arka Planı (Sütunlar + Dev Halkalar)
+    this.chamberGroup = new THREE.Group();
+    scene.add(this.chamberGroup);
+
+    const pillarGeo = new THREE.BoxGeometry(0.45, 9.0, 0.45);
+    this.pillarMat = new THREE.MeshStandardMaterial({
+      color: 0x161922,
+      roughness: 0.6,
+      metalness: 0.7
+    });
+    this.pillarsMesh = new THREE.InstancedMesh(pillarGeo, this.pillarMat, 6);
+    const pDummy = new THREE.Object3D();
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+      pDummy.position.set(Math.cos(a) * 11.5, 4.5, Math.sin(a) * 11.5);
+      pDummy.rotation.y = -a;
+      pDummy.updateMatrix();
+      this.pillarsMesh.setMatrixAt(i, pDummy.matrix);
+    }
+    this.pillarsMesh.instanceMatrix.needsUpdate = true;
+    this.chamberGroup.add(this.pillarsMesh);
+
+    this.chamberRingMat = new THREE.MeshStandardMaterial({
+      color: 0x222736,
+      emissive: initialTheme.emissive,
+      emissiveIntensity: 0.4,
+      roughness: 0.4,
+      metalness: 0.8
+    });
+    this.chamberRing1 = new THREE.Mesh(new THREE.TorusGeometry(9.5, 0.04, 12, 72), this.chamberRingMat);
+    this.chamberRing1.rotation.x = Math.PI / 2;
+    this.chamberRing1.position.y = 5.8;
+    this.chamberRing2 = new THREE.Mesh(new THREE.TorusGeometry(11.0, 0.05, 12, 72), this.chamberRingMat);
+    this.chamberRing2.rotation.x = Math.PI / 2;
+    this.chamberRing2.position.y = 2.4;
+    this.chamberGroup.add(this.chamberRing1, this.chamberRing2);
 
     // GPU Parçacık Alanı
     const particleCount = 1600;
@@ -185,6 +223,7 @@ export class Environment {
         uTime: { value: 0 },
         uCharge: { value: 0 },
         uOverdrive: { value: 0 },
+        uAudioBass: { value: 0 },
         uCoreY: { value: CONFIG.baseCoreY },
         uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
         uColor: { value: new THREE.Color(initialTheme.particle) }
@@ -213,7 +252,7 @@ export class Environment {
     this.particleBoost = heavy ? 2.2 : 1.0;
   }
 
-  update(delta, elapsed, { targetPrimary, targetParticle, energyLevel, floatY, odRatio, chargeLevel = 0 }) {
+  update(delta, elapsed, { targetPrimary, targetParticle, energyLevel, floatY, odRatio, chargeLevel = 0, audioBass = 0, spectrum = null }) {
     const colorAlpha = 1 - Math.exp(-6 * delta);
     this.ringMat.color.lerp(targetPrimary, colorAlpha);
     this.ringMat.emissive.lerp(targetPrimary, colorAlpha);
@@ -223,10 +262,15 @@ export class Environment {
     this.holoRingMat.uniforms.uColor.value.lerp(targetPrimary, colorAlpha);
     this.holoRingMat.uniforms.uTime.value = elapsed;
     this.holoRingMat.uniforms.uCharge.value = odRatio > 0 ? odRatio : chargeLevel;
+    if (spectrum) this.holoRingMat.uniforms.uSpectrum.value.set(spectrum);
+    this.chamberRingMat.emissive.lerp(targetPrimary, colorAlpha);
+    this.chamberRing1.rotation.z += delta * 0.08;
+    this.chamberRing2.rotation.z -= delta * 0.05;
     this.particleMat.uniforms.uColor.value.lerp(targetParticle, colorAlpha);
     this.particleMat.uniforms.uTime.value = elapsed;
     this.particleMat.uniforms.uCharge.value = chargeLevel;
     this.particleMat.uniforms.uOverdrive.value = odRatio;
+    this.particleMat.uniforms.uAudioBass.value = audioBass;
     this.particleMat.uniforms.uCoreY.value = floatY;
     this.rimLight.color.lerp(targetPrimary, colorAlpha);
     this.corePointLight.color.lerp(targetPrimary, colorAlpha);
@@ -261,6 +305,11 @@ export class Environment {
     this.shockwaveMat.dispose();
     this.holoRingMesh.geometry.dispose();
     this.holoRingMat.dispose();
+    this.pillarsMesh.geometry.dispose();
+    this.pillarMat.dispose();
+    this.chamberRing1.geometry.dispose();
+    this.chamberRing2.geometry.dispose();
+    this.chamberRingMat.dispose();
     this.coneMat.dispose();
     this.particles.geometry.dispose();
     this.particleMat.dispose();

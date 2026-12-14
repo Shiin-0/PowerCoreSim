@@ -32,6 +32,15 @@ export class DebugPanel {
     perfFolder.add(params, 'isRotating').name('Dönüşü Aç/Kapat');
     perfFolder.add(env.particles, 'visible').name('GPU Parçacıkları');
     perfFolder.add(env.holoRingMesh, 'visible').name('Hologram Halkalar');
+    perfFolder.add(env.chamberGroup, 'visible').name('Reaktör Odası');
+    perfFolder.add(core, 'enableVolumetricArcs').name('Hacimli Arklar');
+    perfFolder.add(core.pistonsMesh, 'visible').name('Piston Kolları');
+
+    const presetFolder = this.gui.addFolder('Preset Yönetimi');
+    presetFolder.add({ save: () => app.savePreset() }, 'save').name('💾 Ayarları Kaydet');
+    presetFolder.add({ load: () => app.loadPreset() }, 'load').name('📂 Kayıtlı Ayarı Yükle');
+    presetFolder.add({ clear: () => app.clearPreset() }, 'clear').name('🗑️ Kaydı Temizle');
+
     this.gui.add(params, 'resetAll').name('↺ Ayarları Sıfırla');
   }
 

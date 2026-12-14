@@ -35,11 +35,26 @@
         <button class="theme-dot" data-theme="Zümrüt Plazma" style="background:#06d6a0" title="Zümrüt Plazma (4)"></button>
       </div>
 
-      <div class="control-bar">
+      <div class="control-bar" style="position:relative">
+        <div class="music-popover hidden" id="music-popover">
+          <div class="music-header">
+            <span id="music-status">Kapalı</span>
+            <button class="hud-btn" id="btn-music-stop" title="Durdur">■</button>
+          </div>
+          <div class="music-actions">
+            <button class="hud-btn" id="btn-music-demo">Demo Beat</button>
+            <button class="hud-btn" id="btn-music-file">Dosya Seç</button>
+            <button class="hud-btn" id="btn-music-mic">Mikrofon</button>
+          </div>
+          <input type="file" id="music-file-input" accept="audio/*" hidden>
+        </div>
+
         <button class="hud-btn" id="btn-overdrive" title="Basılı tutarak şarj et">⚡ Overdrive <span class="kbd">E</span></button>
         <button class="hud-btn" id="btn-expand">Çekirdek <span class="kbd">Space</span></button>
         <button class="hud-btn" id="btn-audio">Ses: Kapalı <span class="kbd">M</span></button>
+        <button class="hud-btn" id="btn-music">Müzik <span class="kbd">A</span></button>
         <button class="hud-btn" id="btn-showcase">Vitrin <span class="kbd">C</span></button>
+        <button class="hud-btn" id="btn-snapshot" title="Temiz PNG İndir">Fotoğraf <span class="kbd">P</span></button>
         <button class="hud-btn" id="btn-gui">Ayarlar <span class="kbd">H</span></button>
         <button class="hud-btn" id="btn-reset">Sıfırla <span class="kbd">R</span></button>
       </div>
